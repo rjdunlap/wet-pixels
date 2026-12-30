@@ -591,6 +591,7 @@ float contact(int owner, vec3 point) {
 // Shade that hugs the foot of a sprite. It follows the drawn silhouette, so roots, paws and a
 // round pot each sit in their own patch. It needs no lamp and works for glowing actors too.
 float grounding(int owner, vec3 point) {
+    if (entry(3,CONFIG+1).y < .5) { return 1.; }
     float shade = 0.;
     int count = int(entry(0,CONFIG).z);
     float row = floor(point.z*S);

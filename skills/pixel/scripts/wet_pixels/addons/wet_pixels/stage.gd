@@ -736,6 +736,7 @@ func _update(ms: int) -> void:
     if _surface: _surface.upload()
     var sample_index := PATCH_START
     var shelter_end := 2
+    var grounded := false
     var crowded := _planes.size() > FULL_FACES
     var weather := climate(ms)
     var daylight := smoothstep(-.19,.33,sin((weather.hour-6.)*TAU/24.))
@@ -793,6 +794,7 @@ func _update(ms: int) -> void:
             _table.set_pixel(2, i, Color(frame.uv[0], frame.uv[1], spec.cell[0], spec.cell[1]))
         _table.set_pixel(4, i, _surface_light.get(spec.name, Color.WHITE))
         var shade: Array = spec.get("grounding", NO_LANDINGS)
+        if shade: grounded = true
         _table.set_pixel(5, i, Color(shade[0],shade[1],shade[2],shade[3]) if shade else Color(0,0,0,0))
         if spec.has("day"):
             _table.set_pixel(3, i, Color(spec.day.uv[0]-frame.uv[0],spec.day.uv[1]-frame.uv[1],daylight,1.))
@@ -838,7 +840,7 @@ func _update(ms: int) -> void:
     _table.set_pixel(0, CONFIG + 1, Color(sample_index - PATCH_START, recipe.horizon, distant, rings))
     _table.set_pixel(1, CONFIG + 1, _environment)
     _table.set_pixel(2, CONFIG + 1, _occlusion)
-    _table.set_pixel(3, CONFIG + 1, Color(shelter_end, 0, 0, 0))
+    _table.set_pixel(3, CONFIG + 1, Color(shelter_end, float(grounded), 0, 0))
     if not _response.is_empty() and sample_index < PANEL_START:
         _table.fill_rect(Rect2i(0, sample_index, COLUMNS, PANEL_START-sample_index), Color(0,0,0,0))
     if _planes.size() > 8: _shadow_bounds()
