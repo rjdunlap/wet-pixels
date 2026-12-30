@@ -28,6 +28,8 @@ def _eligible(entry):
             raise stage_parts.Bake(f"{key} needs a finished cel")
     if number(entry.get("relief", 0), 0, 1, "relief"):
         raise stage_parts.Bake("relief needs a finished cel")
+    if entry.get("shape", False):
+        raise stage_parts.Bake("shape needs a finished cel")
 
 
 def _store(entries, documents, scores, actions, atlas):

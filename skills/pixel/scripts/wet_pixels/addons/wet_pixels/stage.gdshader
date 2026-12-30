@@ -93,7 +93,7 @@ void fragment() {
     }
     // Soft shoulder only above paper white. Preserve the differences between lit inks.
     rgb += ripple.z*(energy+vec3(.1,.14,.2)*entry(1,CONFIG+1).rgb);
-    if (horizontal(face)) { rgb *= contact(face_id,p3); }
+    if (horizontal(face)) { rgb *= contact(face_id,p3)*grounding(face_id,p3); }
     vec3 precipitation = storm(p3);
     float haze = sky.w * (1.-.86*clamp((p3.z*S-entry(0,CONFIG+1).y)/max(10.,entry(0,CONFIG).y*.26),0.,1.));
     vec3 horizon_glow;
