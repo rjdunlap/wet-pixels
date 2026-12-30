@@ -25,6 +25,8 @@ def still(base, spec, atlas):
         reason = "the still has a separate map"
     elif number(spec.get("relief", 0), 0, 1, "relief"):
         reason = "relief depends on the finished silhouette"
+    elif spec.get("shape", False):
+        reason = "shape depends on the finished silhouette"
     else:
         paint = doc.flatten()
         if any(paint.getchannel("A").histogram()[1:255]):

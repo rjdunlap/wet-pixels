@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image, ImageChops, ImageFilter
 
-from . import sheet_input, stage_fabric
+from . import sheet_input, stage_fabric, stage_shape
 from .brush import rgba
 from .drawing import Drawing
 
@@ -35,6 +35,7 @@ PAINT_KEYS = {
     "normal",
     "response",
     "relief",
+    "shape",
     "inks",
     "swap",
     "credit",
@@ -246,6 +247,9 @@ class Atlas:
         swap = _mapping(spec, "swap", opaque)
         kind = props(spec.get("material", default))
         relief = number(spec.get("relief", 0.48 if tile else 0), 0, 1, "relief")
+        shape = 0 if tile else stage_shape.amount(spec.get("shape", False))
+        if shape and "relief" in spec:
+            raise ValueError("Use shape or relief for one actor")
         custom = _load_map(base, spec.get("normal"), doc, "normal", spec)
         response = _load_map(base, spec.get("response"), doc, "specular", spec)
         fabric = None
@@ -268,7 +272,7 @@ class Atlas:
             mask = cutout(cel)
             if infer and (bounds := mask.getbbox()):
                 baseline = max(baseline, bounds[3])
-            normal = _slope(cel, mask, relief, tile)
+            normal = stage_shape.normals(cel, mask, shape) if shape else _slope(cel, mask, relief, tile)
             if custom is not None:
                 normal.paste(custom[i].convert("RGB"), mask=custom[i].getchannel("A"))
             if fabric:

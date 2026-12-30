@@ -52,9 +52,9 @@ must also align to the same scaled grid. Members paint in plan order, with later
 earlier ones at equal depth. An intervening actor at the same depth can split a rank to preserve
 that order. A gap over 64 pixels or a page size limit can also split a rank.
 
-A stage supports up to 512 actors and 32 lighting surfaces, including the wall, floor, other
+A stage with ranks supports up to 512 actors and 32 lighting surfaces, including the wall, floor, other
 separate surfaces and reserved spares. A rank uses one lighting surface. Rank pages and spares
-also share a pose page budget. The build reports an error if these limits cannot accommodate the
+also share a pose page budget. Without ranks the limit is 50 surfaces. The build reports an error if these limits cannot accommodate the
 stage.
 
 Set `"rank_snap": 1` or `2` to group nearby depths. The default is `0`, and the maximum is `2`.

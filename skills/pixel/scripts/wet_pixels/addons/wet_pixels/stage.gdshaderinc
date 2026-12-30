@@ -1,9 +1,9 @@
 // Plan coordinates are (x, projection of foot, lift). Physical coordinates are (x, Y up, Z forward).
 const float C = 0.894427191;
 const float S = 0.4472135955;
-const int MAX_FACES = 32;
+const int MAX_FACES = 50;
 const int MAX_LIGHTS = 8;
-const int CONFIG = 40;
+const int CONFIG = 58;
 uniform sampler2D world_table : filter_nearest, repeat_disable;
 uniform sampler2D art : filter_nearest, repeat_disable;
 uniform sampler2D slope_map : filter_nearest, repeat_disable;
@@ -110,30 +110,32 @@ float hit(Face f, vec3 a, vec3 ray, float nearest, out vec2 local) {
 }
 
 // A segment can only hit a face that starts before its right end and finishes after its left.
-// Two 15-bit halves fit exactly in the world table. This is only a broad phase for bounce rays.
-int candidates(float a, float b) {
+// Two 24-bit halves fit exactly in the world table. Every shadow ray uses this broad phase.
+ivec2 candidates(float a, float b) {
     float bins = 32. / entry(0,CONFIG).x;
     int lo = int(clamp(floor(min(a,b)*bins),0.,31.));
     int hi = int(clamp(floor(max(a,b)*bins),0.,31.));
     ivec2 start = ivec2(entry(3,CONFIG+2+hi).rg);
     ivec2 end = ivec2(entry(3,CONFIG+2+lo).ba);
-    ivec2 both = start & end;
-    return both.x | (both.y << 15);
+    return start & end;
 }
 
 int blocker(int owner, int target, vec3 a, vec3 b) {
     if (entry(1,CONFIG).y < .5) { return -1; }
     int count = int(entry(0,CONFIG).z);
-    if (target >= 0 && count > 8) {
-        int mask = candidates(a.x,b.x);
+    if (count > 8) {
+        ivec2 masks = candidates(a.x,b.x);
+        for (int half_mask=0; half_mask<2; ++half_mask) {
+        int mask = half_mask == 0 ? masks.x : masks.y;
         while (mask != 0) {
             // Visit the lowest remaining bit first, including on WebGL 2 without findLSB.
             int bit = mask & -mask;
             mask -= bit;
-            int id = 2 + int(log2(float(bit)) + .5);
+            int id = 2 + 24*half_mask + int(log2(float(bit)) + .5);
             if (id==owner || id==target) { continue; }
             vec2 st;
             if (hit(data_for(id),a,b-a,.9999,st) > 0.) { return id; }
+        }
         }
         return -1;
     }
@@ -227,7 +229,7 @@ float open_sky(int owner, vec3 point) {
     // so a plane farther than the radius cannot hit. Keep the original intersection order.
     int first = count;
     int last = 1;
-    int nearby = 0;
+    ivec2 nearby = ivec2(0);
     for (int j=2; j<count; ++j) {
         if (j == owner) { continue; }
         Face f = data_for(j);
@@ -238,16 +240,16 @@ float open_sky(int owner, vec3 point) {
         float plane = level ? f.origin.z/C - point.y : f.origin.y/S - point.z;
         if (abs(plane) > radius) { continue; }
         if (abs(point.x - f.origin.x - f.span.x*.5) > radius + f.span.x*.5 + .01) { continue; }
-        nearby |= 1 << (j-2);
+        if (j < 26) { nearby.x |= 1 << (j-2); } else { nearby.y |= 1 << (j-26); }
         first = min(first,j);
         last = j;
     }
-    if (nearby == 0) { return 1.; }
+    if (nearby.x == 0 && nearby.y == 0) { return 1.; }
     for (int k=0; k<12; ++k) {
         float nearest = radius;
         vec3 ray = SKY_RAYS[k];
         for (int j=first; j<=last; ++j) {
-            if ((nearby & (1 << (j-2))) == 0) { continue; }
+            if ((j < 26 ? nearby.x & (1 << (j-2)) : nearby.y & (1 << (j-26))) == 0) { continue; }
             vec2 st;
             float d = hit(data_for(j),point,ray,nearest,st);
             if (d > 0.) { nearest = d; }
@@ -584,4 +586,46 @@ float contact(int owner, vec3 point) {
         shade = max(shade,weight*exp(-dz*dz*.54));
     }
     return 1.-.84*shade;
+}
+
+// Shade that hugs the foot of a sprite. It follows the drawn silhouette, so roots, paws and a
+// round pot each sit in their own patch. It needs no lamp and works for glowing actors too.
+float grounding(int owner, vec3 point) {
+    if (entry(3,CONFIG+1).y < .5) { return 1.; }
+    float shade = 0.;
+    int count = int(entry(0,CONFIG).z);
+    float row = floor(point.z*S);
+    float height = point.y*C;
+    for (int j=2; j<count; j++) {
+        vec4 foot = entry(5,j);
+        if (foot.x <= 0. || j==owner) { continue; }
+        Face f = data_for(j);
+        float dz = row+.5-f.origin.y;
+        float x = floor(point.x-f.origin.x)+.5;
+        float below = foot.w;
+        if (dz < -foot.z-foot.y || dz > below+foot.y || x < -foot.y || x > f.span.x+foot.y) { continue; }
+        float lift = f.origin.z+below-height;
+        if (lift < -.5 || lift > 48.) { continue; }
+        // Set the sprite back on the ground first, then look for ink close to this floor pixel.
+        float y = f.span.y-below+dz;
+        // Off the ground there is no sprite in front, so fold its base into a closed oval.
+        if (lift > 1.5) { y = f.span.y-below-foot.z+2.*abs(dz+.5*foot.z); }
+        float best = 0.;
+        for (int dy=0; dy<=int(foot.y*.67+.5); ++dy) {
+            float v = y-float(dy);
+            if (v < max(0.,f.span.y-below-foot.z) || v >= f.span.y) { continue; }
+            for (int dx=-int(foot.y); dx<=int(foot.y); ++dx) {
+                float near = 1.-length(vec2(float(dx),float(dy)*1.5))/(foot.y+1.);
+                if (near <= best) { continue; }
+                float u = x+float(dx);
+                if (u < 0. || u >= f.span.x) { continue; }
+                if (covered(f,vec2(u,v))) { best = near; }
+            }
+        }
+        // On the ground the patch starts softly beside the sprite, not at a hard line.
+        if (lift <= 1.5) { best *= clamp((dz+foot.z)/(foot.y+1.),0.,1.); }
+        // Three steps keep the edge on the pixel grid. A leap leaves a fainter patch behind.
+        shade = max(shade,foot.x*ceil(best*3.)/3.*(1.-.6*clamp(lift/48.,0.,1.)));
+    }
+    return 1.-shade;
 }

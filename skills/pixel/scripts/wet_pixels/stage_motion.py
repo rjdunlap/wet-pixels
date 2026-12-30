@@ -30,6 +30,8 @@ def _score(doc, motion, spec, corrected=None):
             raise stage_parts.Bake(f"the {key} map describes a finished cel")
     if number(spec.get("relief", 0), 0, 1, "relief"):
         raise stage_parts.Bake("relief depends on the finished silhouette")
+    if spec.get("shape", False):
+        raise stage_parts.Bake("shape depends on the finished silhouette")
     score = corrected or stage_parts.compile_score(doc, motion["tracks"], levels=motion.get("levels", 3))
     sockets = wind.cluster_sockets(doc, motion["tracks"], motion.get("sockets"))
     if set(sockets.values()) - {part.name for part in score.parts}:

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import files, stage_interaction, stage_motion, stage_parts
+from . import files, stage_interaction, stage_motion, stage_parts, stage_shape
 from .brush import integer, point
 from .install import install
 from .stage_paint import Atlas, PAINT_KEYS, number, opaque
@@ -21,7 +21,9 @@ CHANNELS = {
     "cover": (0, 1, 0),
     "mist": (0, 1, 0.10),
 }
-MAX_SURFACES = 32
+MAX_SURFACES = 50
+MAX_RANK_SURFACES = 32  # Ranks also reserve bounce samples and pose pages for each surface.
+LEGACY_SURFACES = 32
 MAX_ACTORS = 512
 MAX_LAMPS = 8
 PROBE_VIEWS = ("sky", "sun", "lamp", "secondary", "step", "blocker", "key", "energy")
@@ -318,10 +320,15 @@ def _surfaces(spec, base, atlas, w, h, rim, foot):
                 "footsteps",
                 "drift",
                 "drip",
+                "ground_shadow",
             },
             "actor",
         )
         name = slug(obj.get("name", f"actor-{i + 1}"))
+        shade = stage_shape.grounding(obj.get("ground_shadow", spec.get("ground_shadow", False)))
+        # A plan-wide shape fills in for sprites without their own instructions.
+        if not obj.keys() & {"shape", "relief", "normal", "motion", "compose", "fixes"} and "shape" in spec:
+            obj = {**obj, "shape": spec["shape"]}
         eligible = _bool(obj, "rank", True)
         x, z = point(obj.get("at", [w // 2, foot]))
         if z <= rim:
@@ -343,6 +350,9 @@ def _surfaces(spec, base, atlas, w, h, rim, foot):
         if "wind" in obj or (phases and not obj.keys() & {"drape", "drift"}):
             faces[-1]["wind"] = stage_motion.wind_bank(obj.get("wind", {}), faces[-1], motion_phases=phases)
             faces[-1]["loop"] = True
+        if shade:
+            below = (faces[-1]["cell"][1] - faces[-1]["pivot"][1]) * faces[-1]["scale"]
+            faces[-1]["grounding"] = [*shade, below]
         if "attach" in obj:
             faces[-1]["attach"] = stage_motion.attach(obj, faces)
         if ranked and not eligible:
@@ -389,6 +399,8 @@ def prepare(spec, base, atlas):
             "horizon",
             "actors",
             "ranks",
+            "shape",
+            "ground_shadow",
             "state",
             "tone",
             "gusts",
@@ -472,7 +484,7 @@ def prepare(spec, base, atlas):
     if ranked:
         from . import stage_ranks
 
-        stage_ranks.configure(spec, scene, atlas, MAX_SURFACES)
+        stage_ranks.configure(spec, scene, atlas, MAX_RANK_SURFACES)
     elif spec.keys() & {"rank_snap", "spare_surfaces", "compose_budget_ms"}:
         raise ValueError("Enable ranks to use rank_snap, spare_surfaces or compose_budget_ms")
     stage_motion.bake_weather(scene, atlas)
@@ -616,6 +628,8 @@ def build(plan, output, *, root=None, godot=True, allow_stale=False, layout=None
                 and "faces" not in scene
                 and "tone" not in scene
                 and "field" not in scene
+                and len(scene["surfaces"]) <= LEGACY_SURFACES
+                and not any("grounding" in face for face in scene["surfaces"])
                 and scene["view"] not in PROBE_VIEWS
                 and not any(
                     actor.keys() & {"motion", "compose", "fixes"} for actor in spec.get("actors", ())

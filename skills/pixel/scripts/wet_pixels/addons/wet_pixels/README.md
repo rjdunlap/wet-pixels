@@ -90,8 +90,8 @@ When drafting a plan the tool measures the visible ink across the action. Its au
 - The camera is orthographic. `size` is the native viewport. The back wall ends at `horizon`. The floor runs from there toward the viewer. An actor's `at` is the pivot's ground contact in screen pixels. Larger y comes closer. `lift` raises the pivot without moving the contact. To stand on a platform, place the actor inside its footprint and set the actor's lift to the platform's lift plus rise.
 - Platforms use `at` for the front center at floor level, `size` for [width, rise, projected depth],
   optional `lift` for elevation, and `top` and `front` for independent surface textures. The stage
-  draws horizontal and vertical meshes with a fixed viewing direction. The 32 lighting surfaces
-  include two base planes, two faces per ledge and one per sprite by default. With `"ranks": true`,
+  draws horizontal and vertical meshes with a fixed viewing direction. The 50 lighting surfaces
+  (32 with ranks) include two base planes, two faces per ledge and one per sprite by default. With `"ranks": true`,
   compatible actors can share a surface. Reserved spares count towards the same limit.
 - Substitute a PNG path for a color surface, or set `source` on its object. Surface textures repeat at native pitch from the top left. Use `day_backdrop` alongside `backdrop` for registered day and night paintings of identical size and alpha. The two follow the solar angle. A single painted sky keeps the same motifs at all hours.
 - Actors accept a PNG, a local drawing directory, a flat ORA stack or a `source` plus `member`. Use `timing` or supply `cell`, `count` and `ms`. The latter can be one number or a list of individual holds. Other controls include `loop`, `offset_ms`, `flip`, `scale` (integer 1–8), `casts` and `pivot`. By default a loose sheet uses its center x and the lower edge of the last row with alpha 128 or higher across the entire action. Set the pivot explicitly when an effect extends below the feet or an entire sheet is airborne. A saved drawing keeps its own pivot.
@@ -124,6 +124,24 @@ To attach a lamp to a moving fixture, give the actor a socket on every cel, incl
 The attachment adds `depth` to both depth and lift, keeping the projected pixel fixed. The default is 1, just ahead of the glass. Use an integer from −256 to 256. Omit `at`, `height`, `orbit`, `phase` and `period_ms`. Mounted lamps follow the resolved pose and cannot be dragged. The halo follows the visibility of the bulb, so it can spread over a floor edge and disappear behind an opaque post.
 
 Free lamps allow pointer dragging near the bulb by default. Use `"draggable":false` to reserve a free lamp for game code. `move_light(name, foot, height)` returns false for a missing or mounted light or a nonfinite position. `set_light` can tune either kind.
+
+### Rounded shapes and ground shadows
+
+A bare cutout lights like a flat card with a thin bevel. Set `"shape": true` on an actor to round its
+silhouette, so a lamp wraps around a tree or a boulder. A narrow stem is rounded apart from the mass
+it carries, and the drawing's own clusters stand out slightly. Use a number from 0 to 1 for a weaker
+effect. A painted `normal` map still replaces it wherever the map is opaque. Choose `shape` or
+`relief` for one actor. Layered motion bakes to finished cels when shaped, and a shaped still does not
+join a rank.
+
+`"ground_shadow": true` adds a soft patch that follows the foot of the sprite on the floor or on a
+platform. It needs no lamp and also works with `"casts": false`. A lifted actor leaves a fainter oval
+below. Tune it with an object: `strength` from 0 to 1 (default 0.55), `spread` from 1 to 6 pixels
+(default 3) and `base`, the number of rows above the pivot that count as the foot (default 8). Leave it
+off for art with a painted contact shadow, or the two will stack.
+
+Put either key at the top of the plan to set it for every actor. An actor's own value takes priority,
+and a plan-wide `shape` skips actors with `relief`, `normal`, `motion`, `compose` or `fixes`.
 
 ### Sunlight, open sky and reflected color
 
@@ -316,7 +334,7 @@ Give each leaf or scrap its own actor, for example
 }
 ```
 
-The pivot starts on or above a solid pixel of the patch. Use a single sprite, sheet or drawing. A loose actor owns its position, so it cannot use `attach`, `clips`, `footsteps` or manual `place_actor`. Each uses one of the stage's 32 surfaces. `rest_frame` is a visible zero-based cel. `fall_speed` ranges from 1 to 200 native pixels per second and `wind_gain` from 0 to 4. A leaf tumbles, settles and holds its rest cel. A gust can lift dry material. A wet piece rides the surface current. Nearby steps and strokes disturb either. Banks and patch boundaries confine movement.
+The pivot starts on or above a solid pixel of the patch. Use a single sprite, sheet or drawing. A loose actor owns its position, so it cannot use `attach`, `clips`, `footsteps` or manual `place_actor`. Each uses one of the stage's 50 surfaces. `rest_frame` is a visible zero-based cel. `fall_speed` ranges from 1 to 200 native pixels per second and `wind_gain` from 0 to 4. A leaf tumbles, settles and holds its rest cel. A gust can lift dry material. A wet piece rides the surface current. Nearby steps and strokes disturb either. Banks and patch boundaries confine movement.
 
 ### Simulation time
 

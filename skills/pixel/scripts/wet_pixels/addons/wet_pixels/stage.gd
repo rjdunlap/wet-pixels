@@ -14,11 +14,14 @@ const Compose = preload("stage_compose.gd")
 const Surface = preload("stage_surface.gd")
 const C = 0.894427190999916
 const S = 0.447213595499958
-const MAX_FACES = 32
+const MAX_FACES = 50
 const MAX_LIGHTS = 8
 const CONFIG = MAX_FACES + MAX_LIGHTS
 const PATCH_START = CONFIG + 2
-const MAX_PATCHES = 42 + (MAX_FACES - 2) * 4
+# Up to 32 surfaces keep four bounce samples each. A fuller stage gives its smaller surfaces two.
+const FULL_FACES = 32
+const MAX_PATCHES = 42 + (FULL_FACES - 2) * 4
+const COLUMNS = 6
 const NO_LANDINGS := []
 const PANEL_START = PATCH_START + MAX_PATCHES
 const TYPES = ["wall", "floor", "front", "top", "actor"]
@@ -307,7 +310,7 @@ func _configure(previous: Dictionary, rebuild: bool) -> void:
                 _fixed_banks[spec.name] = FixedBank.new(i,actor,state)
     if not previous.is_empty(): _prune_overrides()
     if _drips: rows += 2
-    _table = Image.create_empty(5, rows, false, Image.FORMAT_RGBAF)
+    _table = Image.create_empty(COLUMNS, rows, false, Image.FORMAT_RGBAF)
     if _world:
         _world.set_image(_table)
     else:
@@ -685,11 +688,12 @@ func _light_point(bulb: Dictionary, ms: int) -> Vector3:
         maxf(0.0, bulb.height + path[2] * sin(2.0 * phase + 1.0)))
 
 
-# Index current shadow casters by their horizontal reach. Each bit stands for one of faces 2..31.
+# Index current shadow casters by their horizontal reach. Each bit stands for one of faces 2..49.
+# A float keeps 24 bits exactly, so two channels hold the 48 flags.
 # Use the spare fourth column of the first 32 patch rows, never the drape records below them.
 func _shadow_bounds() -> void:
-    var start := PackedInt32Array()
-    var finish := PackedInt32Array()
+    var start := PackedInt64Array()
+    var finish := PackedInt64Array()
     start.resize(32)
     finish.resize(32)
     var bins := 32. / _canvas.x
@@ -707,13 +711,33 @@ func _shadow_bounds() -> void:
     for i in 32:
         var a := start[i]
         var b := finish[i]
-        _table.set_pixel(3,PATCH_START+i,Color(a & 32767,a >> 15,b & 32767,b >> 15))
+        _table.set_pixel(3,PATCH_START+i,Color(a & 0xffffff,a >> 24,b & 0xffffff,b >> 24))
+
+
+# Merge neighbouring bounce samples by area. Totals stay the same with half the rays.
+func _fold(patches: Array) -> Array:
+    var merged := []
+    for j in range(0,patches.size(),2):
+        var one: Array = patches[j]
+        if j+1 == patches.size():
+            merged.append(one)
+            continue
+        var two: Array = patches[j+1]
+        var both := one.duplicate()
+        both[2] = one[2]+two[2]
+        var weight: float = two[2]/float(both[2])
+        for k in both.size():
+            if k != 2: both[k] = lerpf(one[k],two[k],weight)
+        merged.append(both)
+    return merged
 
 
 func _update(ms: int) -> void:
     if _surface: _surface.upload()
     var sample_index := PATCH_START
     var shelter_end := 2
+    var grounded := false
+    var crowded := _planes.size() > FULL_FACES
     var weather := climate(ms)
     var daylight := smoothstep(-.19,.33,sin((weather.hour-6.)*TAU/24.))
     for id: String in _actors:
@@ -769,11 +793,19 @@ func _update(ms: int) -> void:
         else:
             _table.set_pixel(2, i, Color(frame.uv[0], frame.uv[1], spec.cell[0], spec.cell[1]))
         _table.set_pixel(4, i, _surface_light.get(spec.name, Color.WHITE))
+        var shade: Array = spec.get("grounding", NO_LANDINGS)
+        if shade: grounded = true
+        _table.set_pixel(5, i, Color(shade[0],shade[1],shade[2],shade[3]) if shade else Color(0,0,0,0))
         if spec.has("day"):
             _table.set_pixel(3, i, Color(spec.day.uv[0]-frame.uv[0],spec.day.uv[1]-frame.uv[1],daylight,1.))
         if bounce > 0.0 and not spec.get("distant", false):
-            for j: int in frame.patches.size():
-                var patch: Array = frame.patches[j]
+            var patches: Array = frame.patches
+            if crowded and i > 1 and patches.size() > 2 and not frame.has("fabric_loss") \
+                    and not spec.has("drape"):
+                patches = _fold(patches)
+            for j: int in patches.size():
+                if sample_index == PANEL_START: break
+                var patch: Array = patches[j]
                 if spec.has("day"):
                     patch = patch.duplicate()
                     for channel in range(3, 9):
@@ -808,9 +840,9 @@ func _update(ms: int) -> void:
     _table.set_pixel(0, CONFIG + 1, Color(sample_index - PATCH_START, recipe.horizon, distant, rings))
     _table.set_pixel(1, CONFIG + 1, _environment)
     _table.set_pixel(2, CONFIG + 1, _occlusion)
-    _table.set_pixel(3, CONFIG + 1, Color(shelter_end, 0, 0, 0))
+    _table.set_pixel(3, CONFIG + 1, Color(shelter_end, float(grounded), 0, 0))
     if not _response.is_empty() and sample_index < PANEL_START:
-        _table.fill_rect(Rect2i(0, sample_index, 5, PANEL_START-sample_index), Color(0,0,0,0))
+        _table.fill_rect(Rect2i(0, sample_index, COLUMNS, PANEL_START-sample_index), Color(0,0,0,0))
     if _planes.size() > 8: _shadow_bounds()
     if _composer: _composer.flush()
     _world.update(_table)

@@ -55,12 +55,12 @@ func inspect_at(ms: int) -> Dictionary:
     var face := data.get_pixel(1,5)
     var frame := data.get_pixel(2,5)
     var loss := 0.
-    var start := 42
-    for row in range(start, start+int(data.get_pixel(0,41).r)):
+    var start := 60
+    for row in range(start, start+int(data.get_pixel(0,59).r)):
         if int(data.get_pixel(0,row).a) == 4:
             loss += data.get_pixel(1,row).g
     var result := {"ms":ms, "pose":[frame.r,frame.g], "placed":[silk.r,silk.g,silk.b,face.b],
-        "reflectance":loss, "wind":data.get_pixel(2,40).b}
+        "reflectance":loss, "wind":data.get_pixel(2,58).b}
     for name in ["coat", "silk", "covered", "gap"]:
         var wet: Vector2 = stage.fabric_wetness(name)
         result[name] = [wet.x,wet.y]
