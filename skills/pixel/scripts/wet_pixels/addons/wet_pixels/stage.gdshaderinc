@@ -120,11 +120,16 @@ ivec2 candidates(float a, float b) {
     return start & end;
 }
 
-int blocker(int owner, int target, vec3 a, vec3 b) {
+// `skip` names surfaces this light passes through, one bit each from surface 2, in two halves.
+bool skipped(ivec2 skip, int id) {
+    return ((id < 26 ? skip.x & (1 << (id-2)) : skip.y & (1 << (id-26))) != 0);
+}
+
+int blocker(int owner, int target, vec3 a, vec3 b, ivec2 skip) {
     if (entry(1,CONFIG).y < .5) { return -1; }
     int count = int(entry(0,CONFIG).z);
     if (count > 8) {
-        ivec2 masks = candidates(a.x,b.x);
+        ivec2 masks = candidates(a.x,b.x) & ~skip;
         for (int half_mask=0; half_mask<2; ++half_mask) {
         int mask = half_mask == 0 ? masks.x : masks.y;
         while (mask != 0) {
@@ -140,7 +145,7 @@ int blocker(int owner, int target, vec3 a, vec3 b) {
         return -1;
     }
     for (int j=2; j<count; j++) {
-        if (j==owner || j==target) { continue; }
+        if (j==owner || j==target || skipped(skip,j)) { continue; }
         Face f = data_for(j);
         if (f.span.w < .5) { continue; }
         vec2 st;
@@ -149,8 +154,16 @@ int blocker(int owner, int target, vec3 a, vec3 b) {
     return -1;
 }
 
+float visible(int owner, int target, vec3 a, vec3 b, ivec2 skip) {
+    return blocker(owner,target,a,b,skip) < 0 ? 1. : 0.;
+}
+
 float visible(int owner, int target, vec3 a, vec3 b) {
-    return blocker(owner,target,a,b) < 0 ? 1. : 0.;
+    return visible(owner,target,a,b,ivec2(0));
+}
+
+ivec2 lamp_skips(int i) {
+    return ivec2(entry(2,MAX_FACES+i).rg);
 }
 
 float sq(float v) { return v*v; }
@@ -324,7 +337,7 @@ vec3 direct_terms(int idx, Face f, vec3 p, vec3 n, vec3 dir, float specular, flo
         vec3 l = delta/dist;
         vec3 power = entry(1,MAX_FACES+i).rgb * reach(dist,lamp.w) * lamp_scale;
         if (dot(power, power) == 0.) { continue; }
-        int stopped = blocker(idx,-1,p,lamp.xyz);
+        int stopped = blocker(idx,-1,p,lamp.xyz,lamp_skips(i));
         float open = stopped < 0 ? 1. : 0.;
         occlusion = min(occlusion,open);
         vec3 e = power*mix(.02,1.,open);
@@ -576,7 +589,7 @@ vec3 wet_mirror(int owner, vec3 pos, vec3 n, float film, vec2 ripples) {
         float energy = (.68*streak+.26*sheen)*reach(d,lamp.w*1.75)*entry(4,owner).y;
         if (energy>.0002) {
             reflected += (bulb.rgb+.09*vec3(length(bulb.rgb))*streak)*
-                energy*visible(owner,-1,pos,lamp.xyz);
+                energy*visible(owner,-1,pos,lamp.xyz,lamp_skips(i));
         }
     }
     // The same ribbons for small lamps, which nothing blocks.

@@ -264,6 +264,7 @@ tests/test_wet_pixels_reveal.py
 tests/test_wet_pixels_review.py
 tests/test_wet_pixels_ruler.py
 tests/test_wet_pixels_sheet_input.py
+tests/test_wet_pixels_light_skips.py
 tests/test_wet_pixels_small_lamps.py
 tests/test_wet_pixels_skill_install.py
 tests/test_wet_pixels_stack.py

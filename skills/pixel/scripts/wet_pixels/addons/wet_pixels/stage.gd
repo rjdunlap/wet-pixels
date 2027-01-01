@@ -685,6 +685,17 @@ func _resolve_actor(actor: Pose, ms: int, weather: Dictionary) -> void:
     actor.resolve(_active(spec), index, pos, flipped, contact, moved)
 
 
+## The surfaces a light casts no shadow of, one bit each from surface 2, in two halves of 24.
+func _skip_mask(names: Array) -> Vector2i:
+    var mask := Vector2i.ZERO
+    if names.is_empty(): return mask
+    for i: int in range(2, _planes.size()):
+        if _planes[i].name not in names: continue
+        if i < 26: mask.x |= 1 << (i - 2)
+        else: mask.y |= 1 << (i - 26)
+    return mask
+
+
 func _light_point(bulb: Dictionary, ms: int) -> Vector3:
     if bulb.has("attach"): return _anchor(bulb.attach)
     if _lamp_overrides.has(bulb.name): return _lamp_overrides[bulb.name]
@@ -837,6 +848,8 @@ func _update(ms: int) -> void:
         var emission: Vector3 = light * light * float(bulb.power)
         _table.set_pixel(0, MAX_FACES + i, Color(p.x, p.z / C, p.y / S, bulb.range))
         _table.set_pixel(1, MAX_FACES + i, Color(emission.x, emission.y, emission.z, bulb.glow))
+        var skips := _skip_mask(bulb.get("skips", []))
+        _table.set_pixel(2, MAX_FACES + i, Color(skips.x, skips.y, 0., 0.))
     var small := _submit_small_lamps(ms)
     _table.set_pixel(0, CONFIG, Color(_canvas.x, _canvas.y, _planes.size(), recipe.lights.size()))
     _table.set_pixel(1, CONFIG, Color(VIEWS.find(view), float(shadows), float(reflections), bounce))
