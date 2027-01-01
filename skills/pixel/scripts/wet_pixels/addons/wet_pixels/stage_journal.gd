@@ -28,6 +28,8 @@ const MAPS := {
     "lamp_overrides":Vector3.ZERO, "surface_light":Color.WHITE,
 }
 const LAMP := {"color":[0,0,0], "power":0., "range":0., "glow":0.}
+const SMALL_LAMP := {"at":Vector2.ZERO, "height":0., "color":Color.WHITE, "radius":0.,
+    "power":0., "flicker":0., "seed":0.}
 const GUST := {"id":0, "at_ms":0, "from_x":0., "speed":0., "gain":0., "slant":0., "shape":0}
 
 
@@ -51,6 +53,8 @@ static func save(stage) -> Dictionary:
     var loose := {}
     if surface:
         for id: String in surface.loose: loose[id] = surface.loose[id].snapshot()
+    # Only present when a game has set some, so other checkpoints keep their shape.
+    if not stage._small.is_empty(): edits.small_lamps = stage._small.duplicate(true)
     return {"schema":SCHEMA, "fingerprint":fingerprint(stage), "ms":stage._ms,
         "remainder":stage._remainder, "water":surface._field.save_water() if surface else {},
         "plants":surface._plants.duplicate(true) if surface else {}, "loose":loose, "cloth":cloth,
@@ -80,6 +84,10 @@ static func _edits_ok(stage, edits: Dictionary) -> bool:
     if not _matches(edits.get("controls"),controls(stage)): return false
     if edits.controls.view not in stage.VIEWS or edits.controls.probe_lamp not in range(8): return false
     if not edits.get("lamp_settings") is Dictionary or not edits.get("separate") is Array: return false
+    var small = edits.get("small_lamps", [])
+    if not small is Array or small.size() > stage.MAX_SMALL_LAMPS: return false
+    for lamp in small:
+        if not _matches(lamp,SMALL_LAMP) or not lamp.at.is_finite(): return false
     var bulbs := {}
     for light: Dictionary in stage.recipe.lights: bulbs[light.name] = light
     for id in edits.lamp_settings:
@@ -165,6 +173,7 @@ static func restore(stage, data: Dictionary) -> bool:
     var edits: Dictionary = data.overrides
     for key in CONTROLS: stage.set(key,edits.controls[key])
     for key in MAPS: stage.set("_"+key,edits[key].duplicate(true))
+    stage._small = edits.get("small_lamps", []).duplicate(true)
     stage._lamp_settings.clear()
     for bulb: Dictionary in stage.recipe.lights:
         if edits.lamp_settings.has(bulb.name):

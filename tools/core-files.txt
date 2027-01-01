@@ -39,6 +39,7 @@ docs/install.md
 docs/light.md
 docs/program.md
 docs/ranks.md
+docs/small-lamps.md
 docs/state.md
 docs/weather.md
 examples/controller.gd
@@ -263,6 +264,7 @@ tests/test_wet_pixels_reveal.py
 tests/test_wet_pixels_review.py
 tests/test_wet_pixels_ruler.py
 tests/test_wet_pixels_sheet_input.py
+tests/test_wet_pixels_small_lamps.py
 tests/test_wet_pixels_skill_install.py
 tests/test_wet_pixels_stack.py
 tests/test_wet_pixels_stage.py
@@ -325,6 +327,7 @@ tools/verify_journal.py
 tools/verify_light.py
 tools/verify_live.py
 tools/verify_ranks.py
+tools/verify_small_lamps.py
 tools/verify_stage.py
 tools/verify_tone.py
 tools/verify_web.cjs

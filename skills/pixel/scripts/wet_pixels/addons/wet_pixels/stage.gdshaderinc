@@ -357,6 +357,31 @@ vec3 direct(int idx, Face f, vec3 p, vec3 n, vec3 dir, float specular, float bea
         selected,obstacle,key);
 }
 
+// Small lamps have no rays to trace: distance and facing are all they cost.
+vec3 small_lamps(int idx, Face f, vec3 p, vec3 n, vec3 dir, float specular, inout vec3 glint) {
+    vec3 energy = vec3(0.);
+    vec4 setup = entry(3,CONFIG+1);
+    int count = int(setup.z);
+    if (count == 0 || (idx == 0 && entry(0,CONFIG+1).z > .5)) { return energy; }
+    float lamp_scale = entry(4,idx).y;
+    if (lamp_scale <= 0.) { return energy; }
+    int start = int(setup.w);
+    for (int i=0; i<count; i++) {
+        vec4 lamp = entry(0,start+i);
+        vec3 delta = lamp.xyz-p;
+        float d2 = dot(delta,delta);
+        if (d2 >= lamp.w*lamp.w) { continue; }
+        float dist = max(sqrt(d2),.001);
+        vec3 l = delta/dist;
+        vec3 power = entry(1,start+i).rgb * reach(dist,lamp.w) * lamp_scale;
+        energy += power*diffuse(f.origin.w,n,l);
+        vec3 half_vec = normalize(l+dir+vec3(.0001));
+        float highlight = pow(max(dot(n,half_vec),0.),mix(9.,68.,specular));
+        glint += power * specular * (.13+specular) * highlight;
+    }
+    return energy;
+}
+
 // A halo is visible when its source is visible. Testing the depth of each
 // receiving pixel instead chops a circle off where it crosses the floor.
 bool hidden_bulb(vec3 lamp) {
@@ -552,6 +577,25 @@ vec3 wet_mirror(int owner, vec3 pos, vec3 n, float film, vec2 ripples) {
         if (energy>.0002) {
             reflected += (bulb.rgb+.09*vec3(length(bulb.rgb))*streak)*
                 energy*visible(owner,-1,pos,lamp.xyz);
+        }
+    }
+    // The same ribbons for small lamps, which nothing blocks.
+    vec4 setup = entry(3,CONFIG+1);
+    for (int i=0; i<int(setup.z); i++) {
+        int row = int(setup.w)+i;
+        vec4 lamp = entry(0,row);
+        vec3 delta = lamp.xyz-pos;
+        if (delta.y < .01) { continue; }
+        vec3 l = normalize(delta);
+        float d = max(.01,length(delta));
+        float dx = (l.x-ray.x)*max(d,6.);
+        float dy = dot(l,vec3(0.,C,S))-spread.y;
+        float streak = exp(-sq(dx/(1.1 + .014*d))-sq(dy*2.65));
+        float sheen = exp(-sq(dx/(3.+.04*d))-sq(dy*1.95));
+        float energy = (.68*streak+.26*sheen)*reach(d,lamp.w*1.75)*entry(4,owner).y;
+        if (energy>.0002) {
+            vec3 bulb = entry(1,row).rgb;
+            reflected += (bulb+.09*vec3(length(bulb))*streak)*energy;
         }
     }
     return film*reflected*(.82+.25*jitter+.11*wave);

@@ -68,6 +68,7 @@ void fragment() {
     int obstacle;
     vec3 energy = direct_terms(face_id,face,p3,n,VIEW_DIR,props.r,cloth.y,shine,visibility,
         probe_lamp,ambient,solar,selected,obstacle,key);
+    energy += small_lamps(face_id,face,p3,n,VIEW_DIR,props.r,shine);
     vec3 secondary = indirect(face_id,face,p3,n);
     energy += secondary;
     vec3 mirror = vec3(0.);

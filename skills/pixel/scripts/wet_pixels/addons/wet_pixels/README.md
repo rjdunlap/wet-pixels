@@ -123,6 +123,9 @@ To attach a lamp to a moving fixture, give the actor a socket on every cel, incl
 
 The attachment adds `depth` to both depth and lift, keeping the projected pixel fixed. The default is 1, just ahead of the glass. Use an integer from −256 to 256. Omit `at`, `height`, `orbit`, `phase` and `period_ms`. Mounted lamps follow the resolved pose and cannot be dragged. The halo follows the visibility of the bulb, so it can spread over a floor edge and disappear behind an opaque post.
 
+For candles, neon or sparks, add up to 32 `small_lamps` with no shadows, in the plan or with
+`set_small_lamps()`. See [Small lamps](https://github.com/rjdunlap/wet-pixels/blob/main/docs/small-lamps.md).
+
 Free lamps allow pointer dragging near the bulb by default. Use `"draggable":false` to reserve a free lamp for game code. `move_light(name, foot, height)` returns false for a missing or mounted light or a nonfinite position. `set_light` can tune either kind.
 
 ### Rounded shapes and ground shadows
