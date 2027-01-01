@@ -109,6 +109,7 @@ def _lights(spec, w, h, foot, faces=()):
                 "glow",
                 "attach",
                 "draggable",
+                "skips",
             },
             "light",
         )
@@ -122,6 +123,12 @@ def _lights(spec, w, h, foot, faces=()):
             "power": number(light.get("power", 2.4), 0, 48, "lamp power"),
             "glow": number(light.get("glow", 1), 0, 5, "lamp glow"),
         }
+        if "skips" in light:
+            names = light["skips"]
+            actors = {f["name"] for f in faces if f["kind"] == "actor"}
+            if not isinstance(names, list) or not all(isinstance(n, str) and n in actors for n in names):
+                raise ValueError("skips needs a list of actor names that have their own surface")
+            item["skips"] = names
         if not _bool(light, "draggable", "attach" not in light):
             item["draggable"] = False
         if "attach" in light:
@@ -653,6 +660,7 @@ def build(plan, output, *, root=None, godot=True, allow_stale=False, layout=None
                 and "tone" not in scene
                 and "field" not in scene
                 and "small_lamps" not in scene
+                and not any("skips" in light for light in scene["lights"])
                 and len(scene["surfaces"]) <= LEGACY_SURFACES
                 and not any("grounding" in face for face in scene["surfaces"])
                 and scene["view"] not in PROBE_VIEWS

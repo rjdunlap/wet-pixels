@@ -128,6 +128,10 @@ For candles, neon or sparks, add up to 32 `small_lamps` with no shadows, in the 
 
 Free lamps allow pointer dragging near the bulb by default. Use `"draggable":false` to reserve a free lamp for game code. `move_light(name, foot, height)` returns false for a missing or mounted light or a nonfinite position. `set_light` can tune either kind.
 
+A light that sits in a fire or a lantern would throw the shadow of the thing holding it. Name those
+actors on the light, as in `"skips":["brazier"]`, and this light casts no shadow of them. They still
+cast shadows from the sun and from other lights. Each name must be an actor with its own surface.
+
 ### Rounded shapes and ground shadows
 
 A bare cutout lights like a flat card with a thin bevel. Set `"shape": true` on an actor to round its
