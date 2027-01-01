@@ -51,6 +51,7 @@ def condition(plan, weather, test="normal"):
             spec["keys"] = [{**key, **WEATHER[weather]} for key in plan["keys"]]
     if test == "lamps-off":
         spec["lights"] = []
+        spec.pop("small_lamps", None)
     elif test == "eclipse":
         spec["environment"] = {
             **plan.get("environment", {}),

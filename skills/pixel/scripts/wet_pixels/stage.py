@@ -26,6 +26,7 @@ MAX_RANK_SURFACES = 32  # Ranks also reserve bounce samples and pose pages for e
 LEGACY_SURFACES = 32
 MAX_ACTORS = 512
 MAX_LAMPS = 8
+MAX_SMALL_LAMPS = 32  # No shadows or halo. Kept apart from the eight lamps.
 PROBE_VIEWS = ("sky", "sun", "lamp", "secondary", "step", "blocker", "key", "energy")
 
 
@@ -136,6 +137,26 @@ def _lights(spec, w, h, foot, faces=()):
         result.append(item)
     if len(result) > MAX_LAMPS or len({o["name"] for o in result}) != len(result):
         raise ValueError(f"Use up to {MAX_LAMPS} uniquely named lights")
+    return result
+
+
+def _small_lamps(spec, w, h, foot):
+    result = []
+    for i, lamp in enumerate(_list(spec, "small_lamps")):
+        _check(lamp, {"at", "height", "color", "radius", "power", "flicker", "seed"}, "small lamp")
+        result.append(
+            {
+                "at": list(point(lamp.get("at", [w // 2, foot]))),
+                "height": number(lamp.get("height", 8), 0, 8192, "small lamp height"),
+                "color": list(opaque(lamp.get("color", "#ffeac0"))),
+                "radius": number(lamp.get("radius", 40), 1, 16384, "small lamp radius"),
+                "power": number(lamp.get("power", 1), 0, 48, "small lamp power"),
+                "flicker": number(lamp.get("flicker", 0), 0, 1, "small lamp flicker"),
+                "seed": number(lamp.get("seed", i), -8192, 8192, "small lamp seed"),
+            }
+        )
+    if len(result) > MAX_SMALL_LAMPS:
+        raise ValueError(f"Use up to {MAX_SMALL_LAMPS} small lamps")
     return result
 
 
@@ -413,6 +434,7 @@ def prepare(spec, base, atlas):
             "day_backdrop",
             "platforms",
             "lights",
+            "small_lamps",
             "bounce",
             "environment",
             "interaction",
@@ -480,6 +502,8 @@ def prepare(spec, base, atlas):
     if pages:
         scene["pages"] = pages
     scene["lights"] = _lights(spec, w, h, foot, scene["surfaces"])
+    if spec.get("small_lamps"):
+        scene["small_lamps"] = _small_lamps(spec, w, h, foot)
     stage_interaction.configure(spec, scene, atlas)
     if ranked:
         from . import stage_ranks
@@ -575,7 +599,7 @@ def _project(dest, scene, *, legacy=False):
     ):
         lines.append(f"{k} = " + json.dumps(scene[k]))
     recipe = {k: scene[k] for k in ("size", "horizon", "keys", "cycle_ms", "lights", "surfaces")}
-    for key in ("environment", "interaction", "pages", "faces", "spares", "tone", "field"):
+    for key in ("environment", "interaction", "pages", "faces", "spares", "tone", "field", "small_lamps"):
         if key in scene:
             recipe[key] = scene[key]
     lines.append("recipe = " + json.dumps(recipe, ensure_ascii=True, separators=(",", ":")))
@@ -628,6 +652,7 @@ def build(plan, output, *, root=None, godot=True, allow_stale=False, layout=None
                 and "faces" not in scene
                 and "tone" not in scene
                 and "field" not in scene
+                and "small_lamps" not in scene
                 and len(scene["surfaces"]) <= LEGACY_SURFACES
                 and not any("grounding" in face for face in scene["surfaces"])
                 and scene["view"] not in PROBE_VIEWS

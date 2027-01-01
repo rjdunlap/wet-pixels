@@ -17,6 +17,8 @@ const S = 0.447213595499958
 const MAX_FACES = 50
 const MAX_LIGHTS = 8
 const CONFIG = MAX_FACES + MAX_LIGHTS
+## Small lamps cast no shadows and are kept apart from the shadow-casting lights.
+const MAX_SMALL_LAMPS = 32
 const PATCH_START = CONFIG + 2
 # Up to 32 surfaces keep four bounce samples each. A fuller stage gives its smaller surfaces two.
 const FULL_FACES = 32
@@ -115,6 +117,8 @@ var _actor_overrides := {}
 var _facing := {}
 var _lamp_overrides := {}
 var _lamp_settings := {}
+var _small: Array = []
+var _small_start := 0
 var _drag := -1
 var _drag_offset := Vector2.ZERO
 var _drag_depth := 0.
@@ -309,6 +313,8 @@ func _configure(previous: Dictionary, rebuild: bool) -> void:
                     and spec.score.has("hold_ms"):
                 _fixed_banks[spec.name] = FixedBank.new(i,actor,state)
     if not previous.is_empty(): _prune_overrides()
+    _small_start = rows
+    rows += MAX_SMALL_LAMPS
     if _drips: rows += 2
     _table = Image.create_empty(COLUMNS, rows, false, Image.FORMAT_RGBAF)
     if _world:
@@ -831,6 +837,7 @@ func _update(ms: int) -> void:
         var emission: Vector3 = light * light * float(bulb.power)
         _table.set_pixel(0, MAX_FACES + i, Color(p.x, p.z / C, p.y / S, bulb.range))
         _table.set_pixel(1, MAX_FACES + i, Color(emission.x, emission.y, emission.z, bulb.glow))
+    var small := _submit_small_lamps(ms)
     _table.set_pixel(0, CONFIG, Color(_canvas.x, _canvas.y, _planes.size(), recipe.lights.size()))
     _table.set_pixel(1, CONFIG, Color(VIEWS.find(view), float(shadows), float(reflections), bounce))
     _table.set_pixel(2, CONFIG, Color(float(ms) * 0.001, weather.hour, weather.wind, weather.mist))
@@ -840,7 +847,7 @@ func _update(ms: int) -> void:
     _table.set_pixel(0, CONFIG + 1, Color(sample_index - PATCH_START, recipe.horizon, distant, rings))
     _table.set_pixel(1, CONFIG + 1, _environment)
     _table.set_pixel(2, CONFIG + 1, _occlusion)
-    _table.set_pixel(3, CONFIG + 1, Color(shelter_end, float(grounded), 0, 0))
+    _table.set_pixel(3, CONFIG + 1, Color(shelter_end, float(grounded), small, _small_start))
     if not _response.is_empty() and sample_index < PANEL_START:
         _table.fill_rect(Rect2i(0, sample_index, COLUMNS, PANEL_START-sample_index), Color(0,0,0,0))
     if _planes.size() > 8: _shadow_bounds()
@@ -1208,6 +1215,68 @@ func move_light(id: String, foot: Vector2, height: float) -> bool:
         _refresh()
         return true
     return false
+
+
+## Replace the small lamps set by the game. They light surfaces like the plan's lights but
+## cast no shadows, draw no halo and send no bounce light, so dozens are cheap. Lamps listed
+## under "small_lamps" in the plan stay, and count towards the same limit of 32. Each entry is
+## {"at": Vector2 ground contact, "height": pixels above it, "color": Color, "radius": reach
+## in pixels, "power": 0 to 48, "flicker": 0 to 1, "seed": number}. Only "at" is required.
+## Returns how many entries were taken, in order, so list the important ones first.
+func set_small_lamps(lamps: Array) -> int:
+    var room: int = MAX_SMALL_LAMPS - recipe.get("small_lamps", []).size()
+    var taken: Array = []
+    for lamp in lamps:
+        if taken.size() >= room: break
+        if not lamp is Dictionary or not lamp.get("at") is Vector2 or not lamp.at.is_finite(): continue
+        var color: Color = lamp.get("color", Color.WHITE)
+        var item := {"at": lamp.at, "height": float(lamp.get("height", 8.)), "color": color,
+            "radius": float(lamp.get("radius", 40.)), "power": float(lamp.get("power", 1.)),
+            "flicker": float(lamp.get("flicker", 0.)), "seed": float(lamp.get("seed", taken.size()))}
+        if not (is_finite(item.height) and is_finite(item.radius) and is_finite(item.power) \
+                and is_finite(item.flicker) and is_finite(item.seed) \
+                and is_finite(color.r) and is_finite(color.g) and is_finite(color.b)):
+            continue
+        item.height = clampf(item.height, 0., 8192.)
+        item.radius = clampf(item.radius, 1., 16384.)
+        item.power = clampf(item.power, 0., 48.)
+        item.flicker = clampf(item.flicker, 0., 1.)
+        taken.append(item)
+    if taken == _small: return taken.size()
+    if _journal: _journal.record(self,&"set_small_lamps",[taken])
+    _small = taken
+    _refresh()
+    return taken.size()
+
+
+# One table row per lamp: where it is and how far it reaches, then what it gives off.
+func _submit_small_lamps(ms: int) -> int:
+    var count := 0
+    for lamp: Dictionary in recipe.get("small_lamps", []):
+        var rgb: Array = lamp.color
+        _small_row(count, Vector2(lamp.at[0], lamp.at[1]), lamp.height,
+            Color(rgb[0] / 255., rgb[1] / 255., rgb[2] / 255.), lamp.radius,
+            lamp.power, lamp.flicker, lamp.seed, ms)
+        count += 1
+    for lamp: Dictionary in _small:
+        if count >= MAX_SMALL_LAMPS: break
+        _small_row(count, lamp.at, lamp.height, lamp.color, lamp.radius,
+            lamp.power, lamp.flicker, lamp.seed, ms)
+        count += 1
+    return count
+
+
+func _small_row(i: int, at: Vector2, height: float, color: Color, radius: float,
+        power: float, flicker: float, seed_value: float, ms: int) -> void:
+    if flicker > 0.:
+        # A function of the clock alone, so a seek or a recording repeats it exactly.
+        var t := ms * .001
+        var s := seed_value * 2.399
+        var wave := .6 * sin(t * 11. + s) + .3 * sin(t * 17.3 + s * 2.1) + .1 * sin(t * 29. + s * 3.7)
+        power *= 1. - flicker * (.5 + .5 * wave)
+    var emission := Vector3(color.r * color.r, color.g * color.g, color.b * color.b) * power
+    _table.set_pixel(0, _small_start + i, Color(at.x, height / C, at.y / S, radius))
+    _table.set_pixel(1, _small_start + i, Color(emission.x, emission.y, emission.z, 0.))
 
 
 ## Tune a light without disturbing its path. A zero power extinguishes its contribution.
